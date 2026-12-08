@@ -16,7 +16,7 @@ permissions:
 env:
   IMAGE_REF: "docker.io/supabase/postgres@sha256:c90f14afa33a8e5f7c2c3be902446fec8b866be4e198abc535cf404e48a466aa"
   IMAGE_DIGEST: "sha256:c90f14afa33a8e5f7c2c3be902446fec8b866be4e198abc535cf404e48a466aa"
-  SQL_05_SHA256: "7f8591bf30a7a13ca2dbb6aac7fc9a223136cf4701efdbc041e3eeb6e60b8eed"
+  SQL_05_SHA256: "bdc473e24e764c9519e043ba5203630be9915119fe9ea017b06fa54dc051c5bb"
 
 jobs:
   controle:
