@@ -20,9 +20,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "RUNNER_ARCH=\${RUNNER_ARCH}"
+          echo "RUNNER_ARCH=${RUNNER_ARCH}"
           echo "uname -m=$(uname -m)"
-          test "\${RUNNER_ARCH}" = "X64"
+          test "${RUNNER_ARCH}" = "X64"
           test "$(uname -m)" = "x86_64"
           docker buildx version
 
