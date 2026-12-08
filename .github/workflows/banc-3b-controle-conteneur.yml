@@ -1,0 +1,155 @@
+name: banc-3b-controle-conteneur
+
+# Declencheur reserve a la branche technique.
+# Le fichier marqueur n'est cree par ChatGPT qu'apres autorisation explicite.
+# workflow_dispatch exigerait que ce workflow soit aussi sur la branche par defaut.
+on:
+  push:
+    branches:
+      - infra/banc-3b-postgres-17-12
+    paths:
+      - banc_3b/.AUTORISER_CONTROLE_05
+
+permissions:
+  contents: read
+
+env:
+  IMAGE_REF: "docker.io/supabase/postgres@sha256:c90f14afa33a8e5f7c2c3be902446fec8b866be4e198abc535cf404e48a466aa"
+  IMAGE_DIGEST: "sha256:c90f14afa33a8e5f7c2c3be902446fec8b866be4e198abc535cf404e48a466aa"
+  SQL_05_SHA256: "7f8591bf30a7a13ca2dbb6aac7fc9a223136cf4701efdbc041e3eeb6e60b8eed"
+
+jobs:
+  controle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verifier le marqueur d'autorisation
+        shell: bash
+        run: |
+          set -euo pipefail
+          M="banc_3b/.AUTORISER_CONTROLE_05"
+          if [ ! -f "$M" ]; then
+            echo "ARRET : marqueur d'autorisation absent." >&2
+            exit 1
+          fi
+          if ! grep -Fxq "AUTORISATION_EXPLICITE_CONTROLE_05_UNIQUEMENT" "$M"; then
+            echo "ARRET : contenu du marqueur invalide." >&2
+            exit 1
+          fi
+
+      - name: Precondition - fichier 05 present et conforme au registre
+        shell: bash
+        run: |
+          set -euo pipefail
+          F="banc_3b/BANC_3B_05_controle_conteneur.sql"
+          if [ ! -f "$F" ]; then
+            echo "ARRET : $F absent de cette branche." >&2
+            exit 1
+          fi
+          OBTENU="$(sha256sum "$F" | cut -d' ' -f1)"
+          echo "sha256 obtenu  : $OBTENU"
+          echo "sha256 attendu : \${SQL_05_SHA256}"
+          if [ "$OBTENU" != "\${SQL_05_SHA256}" ]; then
+            echo "ARRET : le fichier 05 ne correspond pas au registre." >&2
+            exit 1
+          fi
+
+      - name: Precondition - architecture native du runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCH="$(uname -m)"
+          echo "architecture runner : $ARCH"
+          if [ "$ARCH" != "x86_64" ]; then
+            echo "ARRET : runner non x86_64, emulation interdite." >&2
+            exit 1
+          fi
+
+      - name: Tirer l'image AMD64 epinglee par digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/amd64 "$IMAGE_REF"
+
+      - name: Controle bloquant - RepoDigests, OS et architecture de l'image
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPO_DIGESTS="$(docker image inspect "$IMAGE_REF" --format '{{json .RepoDigests}}')"
+          ARCH="$(docker image inspect "$IMAGE_REF" --format '{{.Architecture}}')"
+          OS="$(docker image inspect "$IMAGE_REF" --format '{{.Os}}')"
+          ID="$(docker image inspect "$IMAGE_REF" --format '{{.Id}}')"
+          printf '%s\n' "RepoDigests : $REPO_DIGESTS"
+          echo "architecture image : $ARCH"
+          echo "systeme image      : $OS"
+          echo "identifiant config : $ID"
+          python3 - "$REPO_DIGESTS" "$IMAGE_DIGEST" <<'PY'
+          import json, sys
+          digests = json.loads(sys.argv[1] or "[]")
+          expected = sys.argv[2]
+          if not any(item.rsplit("@", 1)[-1] == expected for item in digests):
+              raise SystemExit("ARRET : digest attendu absent des RepoDigests.")
+          print("RepoDigests : reference attendue trouvee exactement.")
+          PY
+          if [ "$ARCH" != "amd64" ] || [ "$OS" != "linux" ]; then
+            echo "ARRET : image $OS/$ARCH, attendu linux/amd64." >&2
+            exit 1
+          fi
+
+      - name: Demarrer le conteneur ephemere sans reseau
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          ENV_FILE="\${RUNNER_TEMP}/banc3b.env"
+          printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" > "$ENV_FILE"
+          docker run --pull=never -d --name banc3b \
+            --platform linux/amd64 \
+            --network none \
+            --env-file "$ENV_FILE" \
+            "$IMAGE_REF"
+          shred -u "$ENV_FILE" 2>/dev/null || rm -f "$ENV_FILE"
+
+      - name: Attendre que le moteur reponde
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 60); do
+            if docker exec banc3b pg_isready -U postgres -q; then
+              echo "moteur pret apres \${i} tentative(s)"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "ARRET : le moteur n'a pas repondu en 120 s." >&2
+          docker logs banc3b || true
+          exit 1
+
+      - name: Verifier l'architecture runtime du conteneur
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUNTIME_ARCH="$(docker exec banc3b uname -m)"
+          echo "architecture runtime : $RUNTIME_ARCH"
+          if [ "$RUNTIME_ARCH" != "x86_64" ]; then
+            echo "ARRET : runtime $RUNTIME_ARCH, attendu x86_64." >&2
+            exit 1
+          fi
+
+      - name: Controle 05 - version, plateforme, MAINTAIN, roles
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker cp banc_3b/BANC_3B_05_controle_conteneur.sql banc3b:/tmp/05.sql
+          docker exec banc3b psql -X -v ON_ERROR_STOP=1 -U postgres \
+            -d postgres -f /tmp/05.sql
+
+      - name: Arreter et supprimer le conteneur
+        if: always()
+        shell: bash
+        run: |
+          docker rm -f banc3b || true
+          rm -f "\${RUNNER_TEMP}/banc3b.env" || true
