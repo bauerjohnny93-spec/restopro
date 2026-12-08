@@ -51,8 +51,8 @@ jobs:
           fi
           OBTENU="$(sha256sum "$F" | cut -d' ' -f1)"
           echo "sha256 obtenu  : $OBTENU"
-          echo "sha256 attendu : \${SQL_05_SHA256}"
-          if [ "$OBTENU" != "\${SQL_05_SHA256}" ]; then
+          echo "sha256 attendu : ${SQL_05_SHA256}"
+          if [ "$OBTENU" != "${SQL_05_SHA256}" ]; then
             echo "ARRET : le fichier 05 ne correspond pas au registre." >&2
             exit 1
           fi
@@ -104,7 +104,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          ENV_FILE="\${RUNNER_TEMP}/banc3b.env"
+          ENV_FILE="${RUNNER_TEMP}/banc3b.env"
           printf 'POSTGRES_PASSWORD=%s\n' "$(openssl rand -hex 24)" > "$ENV_FILE"
           docker run --pull=never -d --name banc3b \
             --platform linux/amd64 \
@@ -119,7 +119,7 @@ jobs:
           set -euo pipefail
           for i in $(seq 1 60); do
             if docker exec banc3b pg_isready -U postgres -q; then
-              echo "moteur pret apres \${i} tentative(s)"
+              echo "moteur pret apres ${i} tentative(s)"
               exit 0
             fi
             sleep 2
@@ -152,4 +152,4 @@ jobs:
         shell: bash
         run: |
           docker rm -f banc3b || true
-          rm -f "\${RUNNER_TEMP}/banc3b.env" || true
+          rm -f "${RUNNER_TEMP}/banc3b.env" || true
