@@ -1,0 +1,102 @@
+name: BANC 3B - inspection registry PostgreSQL 17.12
+
+on:
+  push:
+    branches:
+      - infra/banc-3b-postgres-17-12
+    paths:
+      - .github/workflows/banc-3b-registry-inspect.yml
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  inspect-registry:
+    name: Inspect image metadata (read-only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify native runner architecture
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "RUNNER_ARCH=\${RUNNER_ARCH}"
+          echo "uname -m=$(uname -m)"
+          test "\${RUNNER_ARCH}" = "X64"
+          test "$(uname -m)" = "x86_64"
+          docker buildx version
+
+      - name: Inspect public image manifests (no pull, no container)
+        id: inspect
+        shell: bash
+        env:
+          IMAGE: supabase/postgres:17.12.0.006
+          EXPECTED_INDEX: sha256:1fe65f6411963e7aee04b9bbf4dbec784879cf179e447ca54b040454bb01e6a7
+          EXPECTED_AMD64: sha256:c90f14afa33a8e5f7c2c3be902446fec8b866be4e198abc535cf404e48a466aa
+          EXPECTED_ARM64: sha256:de987065f34307181940b22b66379f2bb90484d2115bd8a37204f55407420868
+        run: |
+          set -euo pipefail
+          docker buildx imagetools inspect "$IMAGE" | tee /tmp/inspect.txt
+          docker buildx imagetools inspect "$IMAGE" --raw > /tmp/index.json
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+
+          image = os.environ["IMAGE"]
+          expected = {
+              "index": os.environ["EXPECTED_INDEX"],
+              "linux/amd64": os.environ["EXPECTED_AMD64"],
+              "linux/arm64": os.environ["EXPECTED_ARM64"],
+          }
+          output = Path("/tmp/inspect.txt").read_text()
+          match = re.search(r"^Digest:\s*(sha256:[0-9a-f]{64})\s*$", output, re.M)
+          if not match:
+              raise SystemExit("FAIL: index digest not found in buildx output")
+          actual_index = match.group(1)
+
+          index = json.loads(Path("/tmp/index.json").read_text())
+          manifests = index.get("manifests")
+          if not isinstance(manifests, list):
+              raise SystemExit("FAIL: image is not a multi-platform manifest index")
+
+          actual_platforms = {}
+          for descriptor in manifests:
+              platform = descriptor.get("platform") or {}
+              key = f'{platform.get("os")}/{platform.get("architecture")}'
+              if key in ("linux/amd64", "linux/arm64"):
+                  if key in actual_platforms:
+                      raise SystemExit(f"FAIL: duplicate descriptor for {key}")
+                  actual_platforms[key] = descriptor.get("digest")
+
+          actual = {
+              "index": actual_index,
+              "linux/amd64": actual_platforms.get("linux/amd64"),
+              "linux/arm64": actual_platforms.get("linux/arm64"),
+          }
+
+          lines = [
+              f"## Registry inspection: {image}",
+              "",
+              "| Object | Expected SHA-256 | Observed SHA-256 | Result |",
+              "|---|---|---|---|",
+          ]
+          failed = False
+          for key in ("index", "linux/amd64", "linux/arm64"):
+              ok = actual[key] == expected[key]
+              failed = failed or not ok
+              lines.append("| {} | {} | {} | {} |".format(
+                  key, expected[key], actual[key] or "MISSING",
+                  "MATCH" if ok else "MISMATCH"))
+          lines += [
+              "",
+              "Runner: ubuntu-24.04 / native X64 (x86_64)",
+              "Actions performed: registry metadata inspection only.",
+              "Not performed: image pull, container creation/start, SQL execution, Supabase access.",
+          ]
+          summary = "\n".join(lines) + "\n"
+          Path(os.environ["GITHUB_STEP_SUMMARY"]).write_text(summary)
+          print(summary)
+          if failed:
+              raise SystemExit("FAIL: one or more registry digests differ from the recorded reference values")
+          print("PASS: all recorded registry digests match")
+          PY
