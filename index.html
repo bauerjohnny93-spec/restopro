@@ -1012,9 +1012,9 @@ function showSaveError(message) {
   var b = document.createElement('div');
   b.id = 'save-badge';
   b.style.cssText = 'position:fixed;bottom:100px;left:50%;transform:translateX(-50%);background:#b91c1c;color:#fff;padding:9px 16px;border-radius:12px;font-size:12px;font-weight:700;line-height:1.4;z-index:9999;box-shadow:0 2px 8px rgba(0,0,0,.2);pointer-events:none;max-width:calc(100vw - 32px);box-sizing:border-box;text-align:center;white-space:normal';
-  b.textContent = '⚠ ' + message;
+  b.setAttribute('role', 'alert');
+  b.textContent = '⚠ ' + message + ' — la bannière disparaîtra après une sauvegarde réussie.';
   document.body.appendChild(b);
-  setTimeout(function(){ if(b.parentNode) b.remove(); }, 6000);
 }
 
 function showSaveBadge(kb) {
@@ -14853,6 +14853,28 @@ function adminImporterDonnees(input){
       // Les anciennes archives gardent leur comportement de fusion historique.
       var exportGlobal = data.formatExport===2 && data.perimetre==='tous';
       var entitesResto = (typeof RESTO_ENTITES!=='undefined' && Array.isArray(RESTO_ENTITES)) ? RESTO_ENTITES : [];
+      if(exportGlobal){
+        // Ne jamais traiter une archive globale partielle comme une sauvegarde complete.
+        var tableauxObligatoires = entitesResto.concat([
+          'usersData','frigosInit','echangesData','iaHistorique','auditLog',
+          'chkGroupes','chkHistorique','notificationsData','photosData',
+          'fournisseursList','stockControleHistorique','offlineQueue',
+          'briefHistorique','briefLecteurs'
+        ]);
+        var absents = tableauxObligatoires.filter(function(k){
+          return !Object.prototype.hasOwnProperty.call(data,k) || !Array.isArray(data[k]);
+        });
+        var objetsObligatoires = ['parametresData','briefData'];
+        var objetsInvalides = objetsObligatoires.filter(function(k){
+          return !Object.prototype.hasOwnProperty.call(data,k) ||
+            !data[k] || typeof data[k]!=='object' || Array.isArray(data[k]);
+        });
+        if(absents.length || objetsInvalides.length ||
+           !Object.prototype.hasOwnProperty.call(data,'onboardingDone') ||
+           typeof data.onboardingDone!=='boolean'){
+          throw new Error('Archive globale incomplete ou invalide');
+        }
+      }
       var aRecloisonner = false;
       entitesResto.forEach(function(k){
         if(Array.isArray(data[k])){
