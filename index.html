@@ -837,7 +837,7 @@ var Storage = {
     catch(e){
       this.lastError = e;
       // Le quota est une erreur importante : elle doit remonter
-      // à l'appelant (saveAll gère son propre allègement).
+      // à l'appelant, qui signale l'échec sans sacrifier de données.
       throw e;
     }
   },
@@ -890,9 +890,11 @@ var LS_KEY = 'restopro_v2';
 // synchrone, ce qui fige l'interface sur telephone.
 //
 // Desormais les appels rapprochés sont regroupés : une seule ecriture
-// 300 ms apres le dernier. Une modification finit toujours par etre
-// ecrite ; les moments critiques (fermeture, deconnexion, changement
-// de restaurant, rechargement) forcent l'ecriture immediate.
+// 300 ms apres le dernier. La sauvegarde est confirmee uniquement si le
+// stockage accepte l'ecriture ; en cas d'echec, aucune donnee metier
+// n'est supprimee pour tenter de faire passer une sauvegarde reduite.
+// Les moments critiques (fermeture, deconnexion, changement de restaurant,
+// rechargement) forcent l'ecriture immediate.
 // ════════════════════════════════════════════════════════════
 var _saveTimer = null;
 
@@ -14854,9 +14856,3 @@ function adminImporterDonnees(input){
 // ════════════════════════════════
 
 
-
-
-
-</script>
-</body>
-</html>
