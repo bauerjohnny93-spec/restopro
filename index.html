@@ -14874,6 +14874,23 @@ function adminImporterDonnees(input){
            typeof data.onboardingDone!=='boolean'){
           throw new Error('Archive globale incomplete ou invalide');
         }
+
+        // La sauvegarde locale applique des plafonds a certains historiques.
+        // Refuser une restauration qui serait tronquee au prochain rechargement.
+        var limitesLocales = {
+          stockMouvements:200, iaHistorique:20, auditLog:200,
+          scanHistory:100, notificationsData:50, photosData:200,
+          stockSorties:500, stockControleHistorique:200, offlineQueue:100
+        };
+        var depassements = Object.keys(limitesLocales).filter(function(k){
+          return data[k].length > limitesLocales[k];
+        }).map(function(k){
+          return k + ' (' + data[k].length + ' > ' + limitesLocales[k] + ')';
+        });
+        if(depassements.length){
+          throw new Error('IMPORT_ARCHIVE_HORS_CAPACITE: ' + depassements.join(', ') +
+            '. Import refuse pour eviter une perte au prochain rechargement. Conservez cette archive.');
+        }
       }
       var aRecloisonner = false;
       entitesResto.forEach(function(k){
@@ -14934,7 +14951,13 @@ function adminImporterDonnees(input){
       showToast('✅ Données importées et sauvegardées !','success');
       setTimeout(function(){location.reload();},1500);
     }catch(ex){
-      showToast('Erreur lecture fichier JSON','error');
+      var message = ex && typeof ex.message==='string' ? ex.message : '';
+      if(message.indexOf('IMPORT_ARCHIVE_HORS_CAPACITE:')===0){
+        showToast(message.replace('IMPORT_ARCHIVE_HORS_CAPACITE:','Archive trop volumineuse pour le stockage local :'),
+                  'error',12000);
+      } else {
+        showToast('Erreur lecture fichier JSON','error');
+      }
     }
   };
   reader.readAsText(input.files[0]);
