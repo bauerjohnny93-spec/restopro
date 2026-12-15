@@ -910,12 +910,13 @@ function saveAll(){
 // A utiliser partout ou l'on ne peut pas se permettre d'attendre.
 function saveAllNow(){
   if(_saveTimer){ clearTimeout(_saveTimer); _saveTimer = null; }
-  saveAllReel();
+  return saveAllReel();
 }
 
 // Ecrit uniquement s'il reste quelque chose en attente.
 function saveAllFlush(){
-  if(_saveTimer){ clearTimeout(_saveTimer); _saveTimer = null; saveAllReel(); }
+  if(_saveTimer){ clearTimeout(_saveTimer); _saveTimer = null; return saveAllReel(); }
+  return true;
 }
 
 // Ecriture reelle. N'est plus appelee directement : saveAll() la
@@ -14745,17 +14746,50 @@ function adminRenderSysteme(parent){
   exportBtn.innerHTML='📤 Exporter toutes les données';
   exportBtn.onclick=function(){
     var data={
+      formatExport:2,
+      perimetre:'tous',
       exporteLe:new Date().toISOString(),
-      restaurant:currentResto==='resto2'?'Resto 2':'Resto 1',
-      tafTasks:tafTasks,prodItems:prodItems,frigosData:frigosData,tempReleves:tempReleves,
-      dlcItems:dlcItems,recepItems:recepItems,stockItems:stockItems,stockMouvements:stockMouvements,
-      algPlats:algPlats,fichesData:fichesData,ventesData:ventesData,caisseData:caisseData,
-      achatsData:achatsData,planningData:planningData,congesData:congesData,
-      pertesData:pertesData,auditLog:auditLog,usersData:usersData,parametresData:parametresData,
-      iaHistorique:iaHistorique,scanHistory:scanHistory,
-      fournisseursList:fournisseursList,notificationsData:notificationsData,briefData:briefData,
-      chkGroupes:chkGroupes,chkHistorique:chkHistorique,echangesData:echangesData,
-      approData:approData,cartonsData:cartonsData,infoData:infoData,produitsVendus:produitsVendus
+      restaurant:'Tous les restaurants',
+      avertissementSecurite:'Ce fichier contient usersData avec les PIN en clair. Conserver hors ligne et ne pas transmettre.',
+      tafTasks:restoFull('tafTasks'),
+      prodItems:restoFull('prodItems'),
+      frigosData:restoFull('frigosData'),
+      frigosInit:frigosInit,
+      tempReleves:restoFull('tempReleves'),
+      dlcItems:restoFull('dlcItems'),
+      recepItems:restoFull('recepItems'),
+      stockItems:restoFull('stockItems'),
+      stockMouvements:restoFull('stockMouvements'),
+      echangesData:echangesData,
+      pertesData:restoFull('pertesData'),
+      algPlats:algPlats,
+      fichesData:restoFull('fichesData'),
+      ventesData:ventesData,
+      caisseData:caisseData,
+      achatsData:achatsData,
+      produitsVendus:restoFull('produitsVendus'),
+      approData:restoFull('approData'),
+      cartonsData:cartonsData,
+      infoData:infoData,
+      planningData:restoFull('planningData'),
+      congesData:restoFull('congesData'),
+      iaHistorique:iaHistorique,
+      onboardingDone:onboardingDone,
+      auditLog:auditLog,
+      parametresData:parametresData,
+      briefData:briefData,
+      briefHistorique:briefHistorique,
+      chkGroupes:chkGroupes,
+      chkHistorique:chkHistorique,
+      scanHistory:restoFull('scanHistory'),
+      pointagesData:restoFull('pointagesData'),
+      notificationsData:notificationsData,
+      photosData:photosData,
+      fournisseursList:fournisseursList,
+      stockSorties:restoFull('stockSorties'),
+      stockControleHistorique:stockControleHistorique,
+      offlineQueue:offlineQueue,
+      briefLecteurs:briefLecteurs
     };
     var blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
     var url=URL.createObjectURL(blob);
@@ -14763,7 +14797,7 @@ function adminRenderSysteme(parent){
     a.href=url;a.download='RestoPro_Export_'+new Date().toISOString().split('T')[0]+'.json';
     a.style.display='none';document.body.appendChild(a);a.click();
     setTimeout(function(){URL.revokeObjectURL(url);a.remove();},1000);
-    showToast('✅ Export téléchargé !','success');
+    showToast('Export téléchargé — PIN en clair : conserver hors ligne.','warning',7000);
     auditEnregistrer('system','Export données complet','','Administration');
   };
   parent.appendChild(exportBtn);
@@ -14812,37 +14846,69 @@ function adminImporterDonnees(input){
   reader.onload=function(e){
     try{
       var data=JSON.parse(e.target.result);
-      if(data.tafTasks) tafTasks=data.tafTasks;
-      if(data.prodItems) prodItems=data.prodItems;
-      if(data.frigosData) frigosData=data.frigosData;
-      if(data.tempReleves) tempReleves=data.tempReleves;
-      if(data.dlcItems) dlcItems=data.dlcItems;
-      if(data.recepItems) recepItems=data.recepItems;
-      if(data.stockItems) stockItems=data.stockItems;
-      if(data.stockMouvements) stockMouvements=data.stockMouvements;
-      if(data.algPlats) algPlats=data.algPlats;
-      if(data.fichesData) fichesData=data.fichesData;
-      if(data.ventesData) ventesData=data.ventesData;
-      if(data.caisseData) caisseData=data.caisseData;
-      if(data.achatsData) achatsData=data.achatsData;
-      if(data.planningData) planningData=data.planningData;
-      if(data.congesData) congesData=data.congesData;
-      if(data.pertesData) pertesData=data.pertesData;
-      if(data.auditLog) auditLog=data.auditLog;
-      if(data.usersData) usersData=data.usersData;
-      if(data.parametresData) parametresData=Object.assign({},parametresDefaut,data.parametresData);
-      if(data.photosData) photosData=data.photosData;
-      if(data.fournisseursList) fournisseursList=data.fournisseursList;
-      if(data.notificationsData) notificationsData=data.notificationsData;
-      if(data.briefData) briefData=data.briefData;
-      if(data.chkGroupes) chkGroupes=data.chkGroupes;
-      if(data.approData) approData=data.approData;
-      if(data.infoData) infoData=data.infoData;
-      if(data.produitsVendus) produitsVendus=data.produitsVendus;
-      if(data.cartonsData) cartonsData=data.cartonsData;
-      saveAllNow();
-      showToast('✅ Données importées !','success');
+      if(!data || typeof data!=='object' || Array.isArray(data)) throw new Error('Archive invalide');
+
+      // Un export format 2 contient les donnees des deux restaurants.
+      // Les anciennes archives gardent leur comportement de fusion historique.
+      var exportGlobal = data.formatExport===2 && data.perimetre==='tous';
+      var entitesResto = (typeof RESTO_ENTITES!=='undefined' && Array.isArray(RESTO_ENTITES)) ? RESTO_ENTITES : [];
+      var aRecloisonner = false;
+      entitesResto.forEach(function(k){
+        if(Array.isArray(data[k])){
+          window[k] = data[k];
+          aRecloisonner = true;
+          if(exportGlobal && typeof _restoAutres!=='undefined') _restoAutres[k] = [];
+        }
+      });
+
+      if(Array.isArray(data.echangesData)) echangesData=data.echangesData;
+      if(Array.isArray(data.frigosInit)) frigosInit=data.frigosInit;
+      if(Array.isArray(data.iaHistorique)) iaHistorique=data.iaHistorique;
+      if(Array.isArray(data.auditLog)) auditLog=data.auditLog;
+      if(Array.isArray(data.chkGroupes)) chkGroupes=data.chkGroupes;
+      if(Array.isArray(data.chkHistorique)) chkHistorique=data.chkHistorique;
+      if(Array.isArray(data.pointagesData)) pointagesData=data.pointagesData;
+      if(Array.isArray(data.photosData)) photosData=data.photosData;
+      if(Array.isArray(data.fournisseursList)) fournisseursList=data.fournisseursList;
+      if(Array.isArray(data.notificationsData)) notificationsData=data.notificationsData;
+      if(Array.isArray(data.stockControleHistorique)) stockControleHistorique=data.stockControleHistorique;
+      if(Array.isArray(data.offlineQueue)) offlineQueue=data.offlineQueue;
+      if(Array.isArray(data.briefLecteurs)) briefLecteurs=data.briefLecteurs;
+      if(Array.isArray(data.briefHistorique)) briefHistorique=data.briefHistorique;
+      if(Array.isArray(data.usersData)) usersData=data.usersData;
+      if(data.parametresData && typeof data.parametresData==='object' && !Array.isArray(data.parametresData)){
+        parametresData=Object.assign({},parametresDefaut,data.parametresData);
+      }
+      if(Object.prototype.hasOwnProperty.call(data,'onboardingDone')) onboardingDone=!!data.onboardingDone;
+      if(Object.prototype.hasOwnProperty.call(data,'briefData')) briefData=data.briefData;
+      if(Object.prototype.hasOwnProperty.call(data,'ventesData')) ventesData=data.ventesData;
+      if(Object.prototype.hasOwnProperty.call(data,'caisseData')) caisseData=data.caisseData;
+      if(Object.prototype.hasOwnProperty.call(data,'achatsData')) achatsData=data.achatsData;
+      if(Object.prototype.hasOwnProperty.call(data,'cartonsData')) cartonsData=data.cartonsData;
+      if(Object.prototype.hasOwnProperty.call(data,'infoData')) infoData=data.infoData;
+
+      if(exportGlobal && aRecloisonner && typeof restoAppliquerCloisonnement==='function'){
+        restoAppliquerCloisonnement();
+      }
+
+      // Les images restent en memoire : saveAllReel retire volontairement
+      // photoBL et photo du localStorage. Ne pas recharger dans ce cas.
+      var photosNonPersistables =
+        (Array.isArray(data.photosData) && data.photosData.some(function(p){ return p && p.photo; })) ||
+        (Array.isArray(data.recepItems) && data.recepItems.some(function(r){ return r && r.photoBL; }));
+
+      if(!saveAllNow()){
+        showToast('Import en mémoire, mais sauvegarde locale échouée. Ne rechargez pas cet écran.','error',9000);
+        return;
+      }
+
       auditEnregistrer('system','Import données','Fichier importé','Administration');
+      if(photosNonPersistables){
+        showToast('Données importées, mais les photos restent en mémoire uniquement. Ne rechargez pas.','warning',9000);
+        return;
+      }
+
+      showToast('✅ Données importées et sauvegardées !','success');
       setTimeout(function(){location.reload();},1500);
     }catch(ex){
       showToast('Erreur lecture fichier JSON','error');
@@ -14854,5 +14920,3 @@ function adminImporterDonnees(input){
 // ════════════════════════════════
 // SCAN PHOTO RECETTE → FICHE TECHNIQUE IA
 // ════════════════════════════════
-
-
