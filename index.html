@@ -813,7 +813,7 @@ var currentRole  = ''; // role de l'utilisateur connecte
 //   Storage.remove(cle)        → true si supprimé
 //   Storage.has(cle)           → booléen
 //   Storage.getRaw(cle)        → chaîne brute (sans JSON.parse)
-//   Storage.setRaw(cle, txt)   → écrit une chaîne telle quelle
+//   Storage.setRaw(cle, txt)   → true si écrit, false si indisponible, propage l'erreur d'écriture
 //   Storage.clear()            → efface tout (réinitialisation)
 // ════════════════════════════════════════════════════════════
 var Storage = {
@@ -973,28 +973,22 @@ function saveAllReel() {
   };
   try {
     var json = JSON.stringify(data);
-    Storage.setRaw(LS_KEY, json);
+    if(!Storage.setRaw(LS_KEY, json)){
+      console.error('saveAll: stockage local indisponible; sauvegarde non effectuee.');
+      showSaveError('Stockage local indisponible — sauvegarde non effectuée');
+      return false;
+    }
     showSaveBadge(Math.round(json.length/1024));
+    return true;
   } catch(e) {
     if(e && (e.name==='QuotaExceededError'||e.code===22||e.code===1014)){
-      // Alléger et réessayer
-      data.auditLog = (auditLog||[]).slice(-30);
-      data.stockMouvements = restoFull('stockMouvements').slice(-30);
-      data.iaHistorique = (iaHistorique||[]).slice(-5);
-      data.scanHistory = restoFull('scanHistory').slice(-20);
-      data.notificationsData = (notificationsData||[]).slice(-10);
-      data.photosData = (data.photosData||[]).slice(0,50);
-      // Historiques réduits mais jamais vidés (données métier)
-      data.stockSorties = restoFull('stockSorties').slice(-100);
-      data.stockControleHistorique = (stockControleHistorique||[]).slice(0,50);
-      data.recepItems = [];
-      try {
-        Storage.set(LS_KEY, data);
-        showSaveBadge('!');
-      } catch(e2){ console.error('saveAll quota fatal', e2); }
+      console.error('saveAll: quota local atteint; aucune donnee metier retiree et aucune sauvegarde effectuee.', e);
+      showSaveError('Stockage plein — sauvegarde non effectuée. Aucune donnée supprimée.');
     } else {
-      console.error('saveAll:', e);
+      console.error('saveAll: echec de sauvegarde locale.', e);
+      showSaveError('Erreur de stockage — sauvegarde non effectuée.');
     }
+    return false;
   }
 }
 
@@ -1007,6 +1001,17 @@ function showToast(msg, type, duration){
   t.textContent=msg;
   document.body.appendChild(t);
   setTimeout(function(){if(t.parentNode)t.remove();},duration||2000);
+}
+
+function showSaveError(message) {
+  var old = document.getElementById('save-badge');
+  if (old) old.remove();
+  var b = document.createElement('div');
+  b.id = 'save-badge';
+  b.style.cssText = 'position:fixed;bottom:100px;left:50%;transform:translateX(-50%);background:#b91c1c;color:#fff;padding:9px 16px;border-radius:12px;font-size:12px;font-weight:700;line-height:1.4;z-index:9999;box-shadow:0 2px 8px rgba(0,0,0,.2);pointer-events:none;max-width:calc(100vw - 32px);box-sizing:border-box;text-align:center;white-space:normal';
+  b.textContent = '⚠ ' + message;
+  document.body.appendChild(b);
+  setTimeout(function(){ if(b.parentNode) b.remove(); }, 6000);
 }
 
 function showSaveBadge(kb) {
