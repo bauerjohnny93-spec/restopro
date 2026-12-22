@@ -13783,7 +13783,7 @@ function adminOuvrirFormMembre(userExistant){
       var conflit=(usersData||[]).find(function(u){
         return String(u.pin)===String(pin)&&(!isEdit||u.id!==userExistant.id);});
       if(conflit){ showToast('Ce PIN est deja utilise par '+conflit.nom,'error'); return; }
-      enregistrerLocal(false, isEdit?userExistant.membershipId:null);
+      enregistrerLocal(isEdit?userExistant.membershipId:null);
       showToast('Serveur injoignable — enregistre en local seulement','warning',5000);
     }
 
@@ -13881,10 +13881,10 @@ function adminOuvrirFormMembre(userExistant){
       Auth.majMembership(userExistant.membershipId, {actif: nouvelEtat}).then(function(u){
         dl.disabled=false;
         if(u.ok){ appliquerLocal(); return; }
-        if(u.reseau){ appliquerLocal(false); return; }
+        if(u.reseau){ appliquerLocal(); return; }
         // Refus serveur : on n'ecrit rien, l'acces reste tel qu'il est.
         showToast('Refuse par le serveur : '+(u.msg||'droits insuffisants'),'error',5000);
-      }).catch(function(){ dl.disabled=false; appliquerLocal(false); });
+      }).catch(function(){ dl.disabled=false; appliquerLocal(); });
     };
     bb.appendChild(sv);bb.appendChild(dl);bb.appendChild(cn);
   } else {
