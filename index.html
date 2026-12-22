@@ -1020,12 +1020,29 @@ function showSaveBadge(kb) {
   setTimeout(function(){ b.remove(); }, 2500);
 }
 
+// Retire l'ancien indicateur pinSync des fiches : il n'est pas une preuve fiable.
+function retirerPinSync(fiches){
+  if(!Array.isArray(fiches)) return false;
+  var modifie = false;
+  fiches.forEach(function(fiche){
+    if(fiche && typeof fiche === 'object' && Object.prototype.hasOwnProperty.call(fiche,'pinSync')){
+      delete fiche.pinSync;
+      modifie = true;
+    }
+  });
+  return modifie;
+}
+
 function loadAll() {
   try {
     var raw = Storage.getRaw(LS_KEY);
     if (!raw) return;
     var data = JSON.parse(raw);
-    if (data.usersData)         usersData         = data.usersData;
+    var pinSyncNettoye = false;
+    if (data.usersData) {
+      usersData = data.usersData;
+      pinSyncNettoye = retirerPinSync(usersData);
+    }
     if (data.tafTasks)          tafTasks          = data.tafTasks.map(function(t){ t.timer=null; t.start=null; return t; });
     if (data.prodItems)         prodItems         = data.prodItems;
     // Un tableau vide est « truthy » : « if (data.frigosData) » laissait
@@ -1075,6 +1092,7 @@ function loadAll() {
     // Forcer les noms des restaurants
     parametresData.nomResto1 = 'Resto 1';
     parametresData.nomResto2 = 'Resto 2';
+    if (pinSyncNettoye) Storage.set(LS_KEY, data);
   } catch(e) { console.warn('Load error', e); }
 }
 
@@ -13707,25 +13725,23 @@ function adminOuvrirFormMembre(userExistant){
     if(!/^[0-9]{4,6}$/.test(pin)){showToast('PIN invalide (4 a 6 chiffres)','error');return;}
 
     // Ecriture locale : conserve le fonctionnement hors ligne.
-    // « pinSync » indique si le serveur connait ce PIN.
-    function enregistrerLocal(pinSync, membershipId){
+    function enregistrerLocal(membershipId){
       if(isEdit){
         var idx=(usersData||[]).findIndex(function(u){return u.id===userExistant.id;});
         if(idx>=0){
           usersData[idx].nom=nom; usersData[idx].role=role; usersData[idx].poste=poste;
           usersData[idx].pin=pin;                 // chaine, jamais parseInt
           usersData[idx].actif=actif; usersData[idx].restos=restos; usersData[idx].resto=restos[0];
-          usersData[idx].pinSync=!!pinSync;
           if(membershipId) usersData[idx].membershipId=membershipId;
         }
-        auditEnregistrer('admin','Membre modifie',nom+(pinSync?' (PIN serveur)':' (PIN local)'),'Administration');
+        auditEnregistrer('admin','Membre modifie',nom,'Administration');
       } else {
         var nouveau={id:Date.now(),nom:nom,role:role,poste:poste,pin:pin,actif:actif,
-          restos:restos,resto:restos[0],avatar:'',pinSync:!!pinSync,
+          restos:restos,resto:restos[0],avatar:'',
           creeLe:new Date().toISOString().split('T')[0]};
         if(membershipId) nouveau.membershipId=membershipId;
         usersData.push(nouveau);
-        auditEnregistrer('admin','Membre ajoute',nom+' ('+role+')'+(pinSync?' (PIN serveur)':' (PIN local)'),'Administration');
+        auditEnregistrer('admin','Membre ajoute',nom+' ('+role+')','Administration');
       }
       saveAll(); ov.remove(); renderAdministration();
     }
@@ -13738,7 +13754,7 @@ function adminOuvrirFormMembre(userExistant){
       var conflit=(usersData||[]).find(function(u){
         return String(u.pin)===String(pin)&&(!isEdit||u.id!==userExistant.id);});
       if(conflit){showToast('Ce PIN est deja utilise par '+conflit.nom,'error');return;}
-      enregistrerLocal(false, isEdit?userExistant.membershipId:null);
+      enregistrerLocal(isEdit?userExistant.membershipId:null);
       showToast(isEdit?'Membre modifie !':(nom+' ajoute !'),'success',3000);
       return;
     }
@@ -13818,7 +13834,7 @@ function adminOuvrirFormMembre(userExistant){
           else showToast('PIN non enregistre : '+msg,'error',5000);
           return;
         }
-        enregistrerLocal(true, m.id);
+        enregistrerLocal(m.id);
         showToast(isEdit?'Membre modifie — PIN synchronise':(nom+' ajoute — PIN synchronise'),'success',3000);
       });
       });
@@ -13845,7 +13861,7 @@ function adminOuvrirFormMembre(userExistant){
     dl.onclick=function(){
       var nouvelEtat = estInactif;   // inactif -> on reactive, actif -> on desactive
 
-      function appliquerLocal(sync){
+      function appliquerLocal(){
         var idx=(usersData||[]).findIndex(function(u){return u.id===userExistant.id;});
         if(idx>=0){ usersData[idx].actif=nouvelEtat;  }
         auditEnregistrer('admin', nouvelEtat?'Membre reactive':'Membre desactive',
@@ -13859,12 +13875,12 @@ function adminOuvrirFormMembre(userExistant){
       var appareil=(typeof Auth!=='undefined') ? Auth.appareilInfos() : null;
       var serveurPret=(typeof Auth!=='undefined') && Auth.dispo()
                       && appareil && appareil.restaurantId && userExistant.membershipId;
-      if(!serveurPret){ appliquerLocal(false); return; }
+      if(!serveurPret){ appliquerLocal(); return; }
 
       dl.disabled=true;
       Auth.majMembership(userExistant.membershipId, {actif: nouvelEtat}).then(function(u){
         dl.disabled=false;
-        if(u.ok){ appliquerLocal(true); return; }
+        if(u.ok){ appliquerLocal(); return; }
         if(u.reseau){ appliquerLocal(false); return; }
         // Refus serveur : on n'ecrit rien, l'acces reste tel qu'il est.
         showToast('Refuse par le serveur : '+(u.msg||'droits insuffisants'),'error',5000);
@@ -14429,7 +14445,6 @@ function obCreerEquipe(liste){
         pin: pin,                 // chaine, conserve pour le secours local
         actif: true, poste: '—',
         resto: emplacement, restos: [emplacement],
-        pinSync: !!sync,
         creeLe: new Date().toISOString().split('T')[0]
       };
       if(membershipId) fiche.membershipId = membershipId;
@@ -14818,7 +14833,7 @@ function adminImporterDonnees(input){
       if(data.congesData) congesData=data.congesData;
       if(data.pertesData) pertesData=data.pertesData;
       if(data.auditLog) auditLog=data.auditLog;
-      if(data.usersData) usersData=data.usersData;
+      if(data.usersData){ usersData=data.usersData; retirerPinSync(usersData); }
       if(data.parametresData) parametresData=Object.assign({},parametresDefaut,data.parametresData);
       if(data.photosData) photosData=data.photosData;
       if(data.fournisseursList) fournisseursList=data.fournisseursList;
