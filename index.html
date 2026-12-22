@@ -13847,7 +13847,7 @@ function adminOuvrirFormMembre(userExistant){
 
       function appliquerLocal(sync){
         var idx=(usersData||[]).findIndex(function(u){return u.id===userExistant.id;});
-        if(idx>=0){ usersData[idx].actif=nouvelEtat; usersData[idx].pinSync=!!sync; }
+        if(idx>=0){ usersData[idx].actif=nouvelEtat;  }
         auditEnregistrer('admin', nouvelEtat?'Membre reactive':'Membre desactive',
                          userExistant.nom, 'Administration');
         saveAll(); ov.remove();
